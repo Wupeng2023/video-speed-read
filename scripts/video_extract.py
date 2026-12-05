@@ -3,8 +3,8 @@
 """
 video_extract.py — B站视频链接 → 结构化素材包（字幕 + 元数据 + 图片 URL）
 
-默认输出 JSON，供宿主 Agent 组装报告；--text 只输出纯文本字幕，可直接喂给
-book-speed-read/scripts/analyze.py。
+默认输出 JSON，供宿主 Agent 组装报告；--text 只输出纯文本字幕。
+--out 自动按 bilibili-<BV号>-<日期> 建目录落盘 pack.json。
 
 图片全部是外链，不下载、不存储：
   - cover_url  : 视频封面（view 接口 data.pic，顺带拿到）
@@ -13,15 +13,18 @@ book-speed-read/scripts/analyze.py。
 
 拿不到字幕直接报错退出，不降级、不编造。
 
-用法：
-    export BILI_SESSDATA="你的SESSDATA"
-    python video_extract.py "https://www.bilibili.com/video/BVxxx" > pack.json
+用法（PowerShell / Git Bash / macOS / Linux 通用）：
+    $env:BILI_SESSDATA = "你的SESSDATA"        # PowerShell
+    # export BILI_SESSDATA="你的SESSDATA"      # Git Bash / macOS / Linux
+    python video_extract.py "https://www.bilibili.com/video/BVxxx" --out
+    python video_extract.py BVxxx --shots --out
     python video_extract.py BVxxx --text > subs.txt
-    python video_extract.py BVxxx --shots --text > subs.txt   # 进度写 stderr
 
 依赖：仅 Python 标准库。B站字幕必须登录；元数据和图片不需要登录。
 """
-import argparse, html, json, os, re, sys, urllib.request, urllib.error
+import argparse, datetime, html, json, os, re, sys, urllib.request, urllib.error
+
+DEFAULT_OUT_ROOT = r"E:\Workbuddy工作空间\video-speed-read\output"
 
 UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
       "(KHTML, like Gecko) Chrome/120.0 Safari/537.36")
@@ -208,6 +211,10 @@ def main():
     ap.add_argument("--lang", help="指定字幕轨道，如 ai-zh / zh-Hans / en-US")
     ap.add_argument("--page", type=int, default=1)
     ap.add_argument("--shots", action="store_true", help="附带关键帧雪碧图信息（JSON 模式）")
+    ap.add_argument("--out", action="store_true",
+                    help="落盘到 output/bilibili-<BV号>-<日期>/pack.json（默认输出到 stdout）")
+    ap.add_argument("--out-dir", default=DEFAULT_OUT_ROOT,
+                    help=f"--out 的根目录（默认 {DEFAULT_OUT_ROOT}）")
     args = ap.parse_args()
 
     pack = extract(args.url, args.page, args.lang, args.shots)
@@ -219,8 +226,19 @@ def main():
             lines.append(f"[{fmt_time(x['start'])}] {x['text']}" if args.timestamps else x["text"])
         sys.stdout.write("\n".join(lines) + "\n")
     else:
-        json.dump(pack, sys.stdout, ensure_ascii=False, indent=2)
-        sys.stdout.write("\n")
+        payload = json.dumps(pack, ensure_ascii=False, indent=2) + "\n"
+        if args.out:
+            vid = str(pack.get("bvid") or "unknown")
+            day = datetime.date.today().strftime("%Y%m%d")
+            out_dir = os.path.join(args.out_dir, f"bilibili-{vid}-{day}")
+            os.makedirs(out_dir, exist_ok=True)
+            out_path = os.path.join(out_dir, "pack.json")
+            with open(out_path, "w", encoding="utf-8") as f:
+                f.write(payload)
+            print("[信息] 素材已落盘：" + out_path, file=sys.stderr)
+            print(out_path)
+        else:
+            sys.stdout.write(payload)
 
 
 if __name__ == "__main__":

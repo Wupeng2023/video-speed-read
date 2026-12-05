@@ -12,7 +12,7 @@
 ![License MIT](https://img.shields.io/badge/license-MIT-green)
 ![Platforms](https://img.shields.io/badge/platforms-Bilibili%20%7C%20Douyin%20%7C%20Xiaohongshu-lightgrey)
 
-> 只做有字幕的视频。拿不到字幕直接报错退出，不下载视频、不做音轨下载、不做本地语音识别。
+> 接受平台字幕与 AI 转写字幕（须标注来源），两者都没有才报错退出；不下载视频、不做音轨下载或本地语音识别。
 
 </div>
 
@@ -111,16 +111,21 @@ $env:DATAXAPI_API_KEY="dx_你的Key"
 ### 方式二：命令行
 
 ```bash
-# 1. 取素材包（每个视频固定一个目录，避免重复调用 API）
-python scripts/video_extract.py "B站链接" --shots > pack.json
+# 1. 取素材包（--out 自动建 output/<平台>-<ID>-<日期>/ 并写入 pack.json）
+python scripts/video_extract.py "B站链接" --shots --out
 # 或
-python scripts/dataxapi_extract.py "抖音完整分享口令" > pack.json
+python scripts/dataxapi_extract.py "抖音完整分享口令" --out
+# 或小红书
+python scripts/dataxapi_extract.py "小红书链接" --platform xiaohongshu --out
 
-# 2. 读 pack.json，按模板产出 result.json（选版式、填内容块）
+# 默认根目录 E:\Workbuddy工作空间\video-speed-read\output，可用 --out-dir 改；
+# stdout 打印 pack.json 绝对路径，把它记为 OUT。
+
+# 2. 读 OUT/pack.json，按模板产出 OUT/result.json（选版式、填内容块）
 #    参考 templates/result.json 与 references/result-schema.md
 
 # 3. 渲染
-python scripts/render_report.py result.json -o report.html
+python scripts/render_report.py "OUT/result.json" -o "OUT/report.html"
 ```
 
 重复分析同一视频时，先看已有目录里的 `result.json` / `pack.json`，不要再调 API。完整工作流见 `SKILL.md`。

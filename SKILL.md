@@ -1,10 +1,10 @@
 ---
 name: video-speed-read
 agent_created: true
-description: 给一个视频链接（B站 / 抖音 / 小红书），提取字幕和元数据，生成带视频名片、可点击时间戳、数据图表（在位甘特图/传承图/条形图/密度曲线）、30 秒速读的单文件 HTML 速读报告。支持历史叙事型、清单分享型、通用型三种版式。当用户要求"速读这个视频""拆解这个视频""视频讲了什么""视频笔记""这个视频的要点"时使用。只做有字幕的视频，无字幕直接报错退出，不做本地视频上传、音轨下载或语音识别。
+description: 给一个视频链接（B站 / 抖音 / 小红书），提取字幕和元数据，生成带视频名片、可点击时间戳、数据图表（在位甘特图/传承图/条形图/密度曲线）、30 秒速读的单文件 HTML 速读报告。支持历史叙事型、清单分享型、通用型三种版式。当用户要求"速读这个视频""拆解这个视频""视频讲了什么""视频笔记""这个视频的要点"时使用。接受平台字幕与 AI 转写字幕（须标注来源），两者都没有才报错退出；不做本地视频上传、音轨下载或本地语音识别。
 metadata:
   author: WorkBuddy
-  version: 0.2.2
+  version: 0.3.0
   icon: icon.png
 ---
 
@@ -20,38 +20,55 @@ metadata:
 | **抖音** | DataXAPI，脚本 `dataxapi_extract.py` | 约 $0.002 起 + AI 识别 $0.0038/分钟 | 需 `DATAXAPI_API_KEY` |
 | **小红书** | DataXAPI，`--platform xiaohongshu` | 约 $0.02/次 | 同上 |
 
-- **只做有字幕的**：拿不到字幕直接报错退出，不做音轨下载、不做本地上传、不做语音识别。
-- DataXAPI 的返回里 `subtitle_source=speech_recognition` 表示 AI 转写（不是平台字幕）。默认接受，但报告里必须标明；要严守"只做平台字幕"可用 `--only-platform-subtitle`（会让多数口播视频被跳过）。
+- **口径明确（重要）**：接受两种文字来源——① 平台自带字幕；② DataXAPI 返回的 AI 语音转写（`subtitle_source=speech_recognition`）。抖音口播类视频多数走 ②，这是**默认且正常**的路径，不必询问用户。只有两者都没有时才报错退出：**不下载视频、不做本地 ASR、不编造字幕**。
+- 用 AI 转写时，报告页脚必须标注来源，且专名/数字要按标题、简介尽量校正（实测有误识，如「赵煦」被写成「赵顼」）。
+- `--only-platform-subtitle` 是可选严格模式，会让多数抖音视频被跳过；普通任务**不要加**。若误加后报错，按下方「失败降级」处理。
 - 详细接入与计费见 `references/dataxapi.md`。
 
 ## 前置配置（一次性）
 
-```bash
+**Windows PowerShell（本机默认环境）：**
+
+```powershell
 # B站：浏览器登录 bilibili.com → F12 → Application → Cookies → 复制 SESSDATA
-export BILI_SESSDATA="你的SESSDATA"
+$env:BILI_SESSDATA = "你的SESSDATA"
 
 # DataXAPI（抖音/小红书）：注册 https://dataxapi.com 后建 Key
+$env:DATAXAPI_API_KEY = "dx_你的Key"
+```
+
+**Git Bash / macOS / Linux：**
+
+```bash
+export BILI_SESSDATA="你的SESSDATA"
 export DATAXAPI_API_KEY="dx_你的Key"
 ```
 
 Key 和 Cookie 只走环境变量，**绝不写进代码、报告或提交到仓库**。
+注：本机 `~/.workbuddy/mcp.json` 里虽有 DataXAPI 配置，但 MCP 连接器实测 401，脚本走原生 HTTP + Bearer，以环境变量为准。
 
 ## 工作流程
 
-### 1. 固定目录 + 取素材
+### 1. 固定目录 + 取素材（一行命令）
 
-每个视频一个独立目录，命名 `output/<平台>-<视频ID>-<YYYYMMDD>/`。视频 ID 取素材包的 `post_id`（抖音/小红书）或 `bvid`（B站），取不到写 `unknown`。**所有中间产物和成品都放这个目录，不要散落到 output/ 根目录，也不要覆盖已有目录。**
+脚本的 `--out` 会自动按 `平台-视频ID-日期` 拼目录并写入 `pack.json`，stdout 打印目录绝对路径。**默认根目录固定为 `E:\Workbuddy工作空间\video-speed-read\output`**，从不同盘符/目录调用也不会散落。视频 ID 取素材包的 `post_id`（抖音/小红书）或 `bvid`（B站），取不到写 `unknown`。
+
+Windows PowerShell / Git Bash / macOS / Linux **命令完全相同**（跨平台写法）：
 
 ```bash
-# 先落临时文件，读出平台/ID 后规整到固定目录
-mkdir -p output
-python scripts/dataxapi_extract.py "完整分享口令或链接" > output/_pack.tmp.json
-read PLATFORM VIDEO_ID <<< $(python -c "import json;d=json.load(open('output/_pack.tmp.json',encoding='utf-8'));print(d.get('platform') or 'bilibili', d.get('post_id') or d.get('bvid') or 'unknown')")
-OUT="output/${PLATFORM}-${VIDEO_ID}-$(date +%Y%m%d)"
-mkdir -p "$OUT" && mv output/_pack.tmp.json "$OUT/pack.json"
+# 抖音（直接粘完整分享口令）
+python scripts/dataxapi_extract.py "完整分享口令或链接" --out
+
+# 小红书
+python scripts/dataxapi_extract.py "链接" --platform xiaohongshu --out
+
+# B站（--shots 附带关键帧雪碧图）
+python scripts/video_extract.py "B站链接" --shots --out
 ```
 
-B站把取素材命令换成 `python scripts/video_extract.py "链接" --shots > output/_pack.tmp.json`，其余相同；小红书加 `--platform xiaohongshu`。抖音/小红书走 DataXAPI 会扣费。
+输出示例：`E:\Workbuddy工作空间\video-speed-read\output\douyin-7703620687252032777-20261205\pack.json`。把这条路径作为后续步骤的 `$OUT`。
+
+自定义根目录用 `--out-dir "D:\your\path"`。抖音/小红书走 DataXAPI 会扣费；**transcript 没返回封面时脚本会自动补调 `douyin.videos.media.get`（$0.002/次）取封面**，已返回则不重复扣费。
 
 目录内固定三件套：
 
@@ -62,7 +79,16 @@ output/<平台>-<视频ID>-<日期>/
   report.html    # 成品
 ```
 
-输出统一素材包：字幕逐句带 `start/end`、标题、作者、链接、时长、封面 URL（B站有，抖音 transcript 可能为空）、指标。**无字幕会报错退出，此时如实告知用户，不要硬做报告。**
+输出统一素材包：字幕逐句带 `start/end`、标题、作者、链接、时长、封面 URL（B站有；抖音/小红书 transcript 为空时脚本已按需补调 media.get）、指标、字幕来源。**平台字幕和 AI 转写都没有时报错退出，此时如实告知用户，不要硬做报告、不要编造字幕。**
+
+### 失败降级（遇到错误先按这里处理，不要停下来问用户）
+
+| 报错 | 含义 | 自动降级动作 |
+|---|---|---|
+| `严格模式：本次来源为 ... AI 转写，已跳过` | 误加了 `--only-platform-subtitle`，抖音口播视频基本都会触发 | **去掉 `--only-platform-subtitle` 重跑**，接受 AI 转写并在报告标注来源 |
+| `该视频既无平台字幕、也无 AI 转写结果` | 确实两种文字来源都没有 | 如实告知用户此视频无法速读，结束；**不要**下载视频或跑本地 ASR |
+| `异步任务轮询超时` | 超长视频等待超限 | 用同一链接重跑（结果一般已缓存，不再扣费）；或设 `DATAXAPI_MAX_POLLS=120` 提高上限 |
+| `DataXAPI HTTP 401` | Key 无效或环境变量没传 | 检查 `$env:DATAXAPI_API_KEY` 是否已设置；本机 mcp.json 的配置脚本不读 |
 
 ### 2. 重复分析先查目录（不要重复扣费）
 
@@ -150,23 +176,22 @@ python scripts/render_report.py "$OUT/result.json" -o "$OUT/report.html"
 ## 快速开始
 
 ```bash
-export BILI_SESSDATA="你的SESSDATA"
-export DATAXAPI_API_KEY="dx_你的Key"
+# 前置配置见上节；下面命令在 PowerShell / Git Bash / macOS / Linux 通用
 
-# 每个视频固定一个目录（ID 取素材包 post_id / bvid）
-python scripts/dataxapi_extract.py "抖音分享口令" > output/_pack.tmp.json
-read PLATFORM VIDEO_ID <<< $(python -c "import json;d=json.load(open('output/_pack.tmp.json',encoding='utf-8'));print(d.get('platform') or 'bilibili', d.get('post_id') or d.get('bvid') or 'unknown')")
-OUT="output/${PLATFORM}-${VIDEO_ID}-$(date +%Y%m%d)"
-mkdir -p "$OUT" && mv output/_pack.tmp.json "$OUT/pack.json"
+# 1. 取素材（--out 自动落盘到固定目录，stdout 给出绝对路径）
+python scripts/dataxapi_extract.py "抖音分享口令" --out
+# 把输出的路径记为 OUT；重复分析前先检查该目录是否已有 result.json，有则跳过取素材
 
-# 重复分析：先在 output/ 找到该视频已有目录，若其中有 result.json，跳过上面取素材，直接渲染
-# 读 $OUT/pack.json，按 templates/result.json 产出 $OUT/result.json（选版式）
-python scripts/render_report.py "$OUT/result.json" -o "$OUT/report.html"
+# 2. 读 OUT/pack.json，按 templates/result.json 产出 OUT/result.json（选版式）
+# 3. 渲染
+python scripts/render_report.py "OUT/result.json" -o "OUT/report.html"
 ```
 
-离线自测（无网络、无 Cookie）：
+> 上面 `OUT` 是占位符，实际使用时替换成第 1 步打印的绝对路径（如 `E:\Workbuddy工作空间\video-speed-read\output\douyin-7703620687252032777-20261205`）。
+
+离线自测（无网络、无 Cookie），输出到当前目录的 `_test_*.html`：
 ```bash
-python scripts/render_report.py examples/demo_history.json -o /tmp/h.html
-python scripts/render_report.py examples/demo_list.json -o /tmp/l.html
-python scripts/render_report.py examples/demo_general.json -o /tmp/g.html
+python scripts/render_report.py examples/demo_history.json -o _test_h.html
+python scripts/render_report.py examples/demo_list.json -o _test_l.html
+python scripts/render_report.py examples/demo_general.json -o _test_g.html
 ```

@@ -31,15 +31,22 @@ $env:DATAXAPI_API_KEY="dx_你的Key"                 # Windows PowerShell
 # 只查余额（不扣费）
 python scripts/dataxapi_extract.py "任意链接" --balance
 
-# 抖音：直接粘完整分享口令（链接和口令都能识别）
-python scripts/dataxapi_extract.py "8.72 :7pm ... https://v.douyin.com/xxx/ 复制此链接..." > pack.json
+# 抖音：直接粘完整分享口令（链接和口令都能识别），--out 自动落盘到固定目录
+python scripts/dataxapi_extract.py "8.72 :7pm ... https://v.douyin.com/xxx/ 复制此链接..." --out
 
 # 小红书
-python scripts/dataxapi_extract.py "小红书链接" --platform xiaohongshu > pack.json
+python scripts/dataxapi_extract.py "小红书链接" --platform xiaohongshu --out
 
-# 严格模式：只接受平台字幕，AI 转写直接跳过（守"只做有字幕的"原则）
-python scripts/dataxapi_extract.py "链接" --only-platform-subtitle
+# 自定义输出根目录
+python scripts/dataxapi_extract.py "链接" --out --out-dir "D:\my\output"
+
+# 可选严格模式：只接受平台字幕，AI 转写直接跳过（会让多数抖音口播视频被跳过，普通任务别加）
+python scripts/dataxapi_extract.py "链接" --out --only-platform-subtitle
 ```
+
+以上命令在 PowerShell / Git Bash / macOS / Linux 通用。`--out` 默认根目录 `E:\Workbuddy工作空间\video-speed-read\output`，stdout 打印 `pack.json` 绝对路径。不加 `--out` 则 JSON 输出到 stdout。
+
+**失败降级**：`--only-platform-subtitle` 报「AI 转写已跳过」时，去掉该参数重跑即可接受转写；`异步任务轮询超时` 时用同一链接重跑或设 `DATAXAPI_MAX_POLLS=120`（默认 60 次）。
 
 ## 返回归一后的素材包
 
@@ -56,8 +63,9 @@ python scripts/dataxapi_extract.py "链接" --only-platform-subtitle
 1. **长视频异步**：首次调用返回 `processing` + `job` + `retry_after_seconds`，**首次不扣费**；脚本自动等待并轮询到 `done` 才继续。实测 12 分钟视频等约 2.5 分钟，扣 $0.0514。
 2. **结果截断**：单次返回被截到 20KB，需多次 `read_more`（**不扣费**）取回。每段是「说明行 + 换行 + JSON 碎片」，要跳过 `Result`/`余额` 开头的行，把数据行按顺序拼接再 `json.loads`。
 3. **MCP header 问题**：在 WorkBuddy 里把 DataXAPI 配成 MCP 连接器后，`describe` 免费工具能用，但 `account`/`call` 报 **HTTP 401**（连接没带 Authorization header）。本脚本用原生 HTTP 请求带 `Bearer` 头绕过，稳定可用。
-4. **图片限制**：`transcript` 接口**不返回封面和关键帧**（实测 `cover_url` 为空）。要图需另接 `douyin.videos.media.get`（$0.0020/次），或接受报告用无封面的版式。B站仍用 `videoshot` 雪碧图方案。
-5. **严格模式与现实**：抖音口播类视频大量没有平台字幕，`--only-platform-subtitle` 会让大半链接被跳过。默认不启用，但报告里必须标明 `subtitle_source`。
+4. **图片限制与按需补封面**：`transcript` 接口**不返回封面和关键帧**（实测 `cover_url` 为空）。脚本在 transcript 无封面时**自动补调一次** `douyin.videos.media.get`（$0.0020/次）取 `files[kind=cover].url`，已返回封面则不重复调用；补不到也不阻断报告。小红书的 media 能力未确认，不自动调用。B站仍用 `videoshot` 雪碧图方案。
+5. **字幕口径**：抖音口播类视频大量没有平台字幕，DataXAPI 会返回 `speech_recognition`（AI 转写，按分钟计费），这是**默认且正常**的路径。`--only-platform-subtitle` 会让大半链接被跳过，普通任务不要加。AI 转写专名/数字有误识风险，报告须标注来源并尽量校正。
+6. **异步轮询上限**：默认 60 次（原 30 次对 1 小时视频偏紧），每次等待取 `retry_after_seconds`（封顶 60s）。超长视频可设环境变量 `DATAXAPI_MAX_POLLS=120`。首次调用和轮询均不扣费，只有拿到结果时才计费。
 
 ## 隐私
 

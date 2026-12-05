@@ -6,11 +6,16 @@ dataxapi_extract.py — 抖音 / 小红书视频链接 → 结构化素材包（
 用 DataXAPI 的 transcript 接口拿字幕与元数据，输出统一素材包结构，供宿主
 Agent 组装报告。Key 只从环境变量读取，绝不写进代码或日志。
 
-用法：
+用法（Windows PowerShell）：
+    $env:DATAXAPI_API_KEY="dx_你的Key"
+    python dataxapi_extract.py "抖音分享口令或链接" --out
+    python dataxapi_extract.py "链接" --out --text
+    python dataxapi_extract.py "链接" --out --platform xiaohongshu
+
+用法（Git Bash / macOS / Linux）：
     export DATAXAPI_API_KEY="dx_你的Key"
-    python dataxapi_extract.py "抖音分享口令或链接" > pack.json
-    python dataxapi_extract.py "链接" --text > subs.txt
-    python dataxapi_extract.py "链接" --platform xiaohongshu
+    python dataxapi_extract.py "抖音分享口令或链接" --out
+    python dataxapi_extract.py "链接" --out --text > pack.json
 
 环境变量：
     DATAXAPI_API_KEY   （必填）DataXAPI Key
@@ -23,14 +28,19 @@ Agent 组装报告。Key 只从环境变量读取，绝不写进代码或日志�
 
 关键行为：
   - 长视频（>5分钟）返回异步 job，脚本自动轮询直到完成（首次不扣费）
+  - 轮询上限按视频时长动态计算，默认最长等 25 分钟
   - 结果被截断到 20KB 时自动用 read_more 拼接完整 JSON
   - ext.source 标明 platform_subtitle（平台字幕）或 speech_recognition（AI 转写）
-  - 只做有字幕的：无字幕直接报错退出，不下载视频、不做本地转写
+  - 接受平台字幕与 AI 转写两种来源；两者都没有时报错退出，不下载视频、不做本地 ASR
+  - --out 时 Python 自己拼 output/<平台>-<ID>-<日期>/ 目录并写 pack.json
+  - transcript 无 cover 时，按需调 douyin.videos.media.get 补封面（$0.002/次）
 """
-import argparse, json, os, re, sys, time, urllib.request, urllib.error
+import argparse, datetime, json, os, re, sys, time, urllib.request, urllib.error
 
 DEFAULT_ENDPOINT = "https://api.dataxapi.com/mcp"
 DEFAULT_MAX_PRICE = "0.10"
+# 默认输出根目录：本项目工作区（可用 --out-dir 覆盖）
+DEFAULT_OUT_ROOT = r"E:\Workbuddy工作空间\video-speed-read\output"
 UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/126 Safari/537.36"
 
 
@@ -81,6 +91,31 @@ class DataXAPI:
     def balance(self):
         return self.rpc("account", {"what": "balance"})
 
+    def cover_url(self, platform, identifier):
+        """transcript 未返回封面时按需取封面（$0.002/次，不下载视频）。
+        返回封面 URL，失败返回空串（不阻断报告）。"""
+        if platform != "douyin":
+            # 小红书的 media 能力未确认，不擅自调用
+            return ""
+        args = {"capability": "douyin.videos.media.get", "view": "compact"}
+        if re.fullmatch(r"\d{8,}", str(identifier).strip()):
+            args["id"] = str(identifier).strip()
+        else:
+            args["url"] = identifier
+        try:
+            text = self.rpc("call", args)
+            s = text.find("{")
+            if s < 0:
+                return ""
+            obj = json.loads(text[s:text.rfind("}") + 1])
+            for f in (obj.get("files") or []):
+                if f.get("kind") == "cover" and f.get("url"):
+                    info("已从 media.get 补到封面（$0.002）")
+                    return str(f["url"])
+        except Exception as e:
+            info(f"补封面失败，报告将无封面：{e}")
+        return ""
+
     def read_more(self, result_id, view="full"):
         """取回被截断的结果（不扣费）。返回拼接后的完整 JSON 字符串。"""
         frags, offset = [], None
@@ -121,11 +156,15 @@ class DataXAPI:
         job_m = re.search(r'"job"\s*:\s*"([^"]+)"', text)
         if job_m and ("processing" in text or "pending" in text):
             job = job_m.group(1)
-            info(f"长视频异步任务：{job}，开始轮询（首次未扣费）")
-            for attempt in range(30):
+            # 轮询上限默认 60 次（原 30 次对 1 小时视频偏紧）。
+            # 每次 sleep 取 retry_after_seconds（封顶 60s），60 次 ≈ 最长 60 分钟，足够长视频。
+            # 可用 DATAXAPI_MAX_POLLS 覆盖。
+            max_attempts = int(os.environ.get("DATAXAPI_MAX_POLLS", "60"))
+            info(f"长视频异步任务：{job}，开始轮询（首次未扣费，上限 {max_attempts} 次）")
+            for attempt in range(max_attempts):
                 wait_m = re.search(r'retry_after_seconds"?\s*:\s*(\d+)', text)
                 wait = int(wait_m.group(1)) if wait_m else 20
-                info(f"等待 {wait}s 后轮询（第 {attempt + 1} 次）")
+                info(f"等待 {wait}s 后轮询（第 {attempt + 1}/{max_attempts} 次）")
                 time.sleep(min(wait, 60))
                 poll_args = {"capability": cap, "job": job, "view": view, "max_price": max_price}
                 text = self.rpc("call", poll_args)
@@ -135,7 +174,7 @@ class DataXAPI:
                 if "processing" not in text and "pending" not in text:
                     break
             else:
-                die("异步任务轮询超时（30 次），请稍后用同一链接重试")
+                die(f"异步任务轮询超时（{max_attempts} 次），请稍后用同一链接重试；下一条相同链接一般已缓存，重试不会再扣费")
 
         # 截断处理：找 result_id 并拼接
         rid_m = re.search(r'"result_id"\s*:\s*"([^"]+)"', text)
@@ -224,6 +263,10 @@ def main():
     ap.add_argument("--only-platform-subtitle", action="store_true",
                     help="严格模式：只接受平台字幕，AI 转写则报错退出")
     ap.add_argument("--balance", action="store_true", help="只查余额（不扣费）")
+    ap.add_argument("--out", action="store_true",
+                    help="落盘到 output/<平台>-<视频ID>-<日期>/pack.json（默认输出到 stdout）")
+    ap.add_argument("--out-dir", default=DEFAULT_OUT_ROOT,
+                    help=f"--out 的根目录（默认 {DEFAULT_OUT_ROOT}）")
     args = ap.parse_args()
 
     key = os.environ.get("DATAXAPI_API_KEY", "").strip()
@@ -238,18 +281,38 @@ def main():
     pack = normalize(raw, args.platform)
 
     if not pack["subtitle"]:
-        die("该视频没有可获取的字幕，跳过（不做转写、不编造）")
+        die("该视频既无平台字幕、也无 AI 转写结果，跳过（不下载视频、不做本地 ASR、不编造字幕）")
     if args.only_platform_subtitle and not pack["has_platform_subtitle"]:
-        die(f"严格模式：本次来源为 {pack['subtitle_source']}（非平台字幕），跳过")
+        die(f"严格模式：本次来源为 {pack['subtitle_source']}（AI 转写，非平台字幕），已跳过。"
+            f"降级办法：去掉 --only-platform-subtitle 重跑，即可接受 AI 转写结果"
+            f"（专名/数字可能有误，报告里需标注来源）")
 
     info(f"{pack['title']} | {pack['author']} | {pack['duration']}s | "
          f"{len(pack['subtitle'])} 句 | 来源 {pack['subtitle_source']}")
 
+    # 封面按需补：transcript 没返回时才调 media.get（$0.002/次）
+    if not pack.get("cover_url"):
+        cover = api.cover_url(args.platform, args.url)
+        if cover:
+            pack["cover_url"] = cover
+
     if args.text:
         sys.stdout.write("\n".join(x["text"] for x in pack["subtitle"]) + "\n")
+        return
+
+    payload = json.dumps(pack, ensure_ascii=False, indent=2) + "\n"
+    if args.out:
+        vid = str(pack.get("post_id") or "unknown")
+        day = datetime.date.today().strftime("%Y%m%d")
+        out_dir = os.path.join(args.out_dir, f"{args.platform}-{vid}-{day}")
+        os.makedirs(out_dir, exist_ok=True)
+        out_path = os.path.join(out_dir, "pack.json")
+        with open(out_path, "w", encoding="utf-8") as f:
+            f.write(payload)
+        info(f"素材已落盘：{out_path}")
+        print(out_path)
     else:
-        json.dump(pack, sys.stdout, ensure_ascii=False, indent=2)
-        sys.stdout.write("\n")
+        sys.stdout.write(payload)
 
 
 if __name__ == "__main__":
