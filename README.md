@@ -11,6 +11,7 @@
 ![Python 3.9+](https://img.shields.io/badge/Python-3.9%2B-blue)
 ![License MIT](https://img.shields.io/badge/license-MIT-green)
 ![Platforms](https://img.shields.io/badge/platforms-Bilibili%20%7C%20Douyin%20%7C%20Xiaohongshu-lightgrey)
+[![Version](https://img.shields.io/github/v/release/Wupeng2023/video-speed-read?label=version)](https://github.com/Wupeng2023/video-speed-read/releases/latest)
 
 > 接受平台字幕与 AI 转写字幕（须标注来源），两者都没有才报错退出；不下载视频、不做音轨下载或本地语音识别。
 
@@ -197,13 +198,14 @@ video-speed-read/
 
 已发布到公开仓库：**https://github.com/Wupeng2023/video-speed-read**
 
-默认分支 `main`，15 个文件，4 次提交。本地分支 `master`，`origin` 指向 SSH 地址 `github-workbuddy:Wupeng2023/video-speed-read.git`。
+- 更新日志：[CHANGELOG.md](CHANGELOG.md)
+- 版本发布：[Releases](https://github.com/Wupeng2023/video-speed-read/releases)
+- 默认分支 `main`，本地分支 `master`；`origin` 指向 SSH 地址 `github-workbuddy:Wupeng2023/video-speed-read.git`
 
-后续更新推送：
+后续更新用一键脚本（在工作区目录执行），自动读取版本号、更新 CHANGELOG、打 tag 并创建 Release：
 
 ```bash
-git add -A && git commit -m "..."
-GIT_SSH_COMMAND="ssh -F ~/.ssh/config" git push origin master:main
+bash 提交材料/push_to_github.sh v0.3.0 "本次更新说明"
 ```
 
 推送前检查无 Key / Cookie 泄漏（应无输出）：
