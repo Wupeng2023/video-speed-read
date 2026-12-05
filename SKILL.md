@@ -4,7 +4,7 @@ agent_created: true
 description: 给一个视频链接（B站 / 抖音 / 小红书），提取字幕和元数据，生成带视频名片、可点击时间戳、数据图表（在位甘特图/传承图/条形图/密度曲线）、30 秒速读的单文件 HTML 速读报告。支持历史叙事型、清单分享型、通用型三种版式。当用户要求"速读这个视频""拆解这个视频""视频讲了什么""视频笔记""这个视频的要点"时使用。只做有字幕的视频，无字幕直接报错退出，不做本地视频上传、音轨下载或语音识别。
 metadata:
   author: WorkBuddy
-  version: 0.2.0
+  version: 0.2.1
   icon: icon.png
 ---
 
@@ -55,11 +55,11 @@ python scripts/dataxapi_extract.py "链接" --platform xiaohongshu > pack.json
 
 ### 2. 选版式、组装 result.json
 
-读 `pack.json`，按 `templates/result.json` 与 `references/result-schema.md` 组装。版式选择：
+读 `pack.json`，按 `templates/result.json` 与 `references/result-schema.md` 组装。字幕数组只能放 `subtitle`；首屏一句话副标题放 `hero_sub`；章节前的 KPI 放 `header_blocks`。版式选择：
 
 | 版式 | 适用 | 典型内容块 |
 |---|---|---|
-| `history` | 按时间讲多个人物/朝代/阶段 | 在位甘特图 `gantt` + 传承图 `succession` + 事件标记 + 密度曲线 `density` |
+| `history` | 按时间讲多个人物/朝代/阶段 | `grid` 并排甘特图 `gantt` + 条形图 `bars`，再加传承图 `succession` + 事件标记 + 密度曲线 `density` |
 | `list` | 推荐多个并列条目并给出用法 | 工作流 `steps` + 深度卡 `sites`（是什么/好在哪/怎么用） |
 | `general` | 演讲、教程、访谈 | `structure` + `ideas` + `timeline` + `quotes` + `mindmap` |
 
@@ -83,9 +83,9 @@ python scripts/render_report.py result.json -o report.html
 - **人物本纪卡 `emperors`**：`items:[{name,title,years,sec,desc,tags,fall}]` 按序编号，`fall:true` 标红末代；`desc` 与 `tags` 必须来自字幕。
 - **关键事件 `events`**：`items:[{sec,title,desc}]` 按时间顺序列出，点击跳视频。注意与 `gantt` 内部打点字段 `events:[{owner,year,label,sec}]` 结构不同。
 - **在位甘特图 `gantt`**：横轴公元年份，`rows` 给每人的起止年与 `sec`，`events` 按 `owner`（行索引）+ `year` 打点，点标记跳视频对应秒数。
-- **传承图 `succession`**：`nodes` 按顺序列出，`fall:true` 标红末代。
+- **传承图 `succession`**：`nodes` 按顺序列出，`fall:true` 标红末代；`title` / `note` 会渲染成图上方的标题和说明。
 - **条形图 `bars`**：`items[].value` 必须来自字幕统计（如段落字数），`sec` 给跳转点。
-- **密度曲线 `density`**：自动按顶层 `subtitle` 每 10 秒的句数绘制。
+- **密度曲线 `density`**：默认按顶层 `subtitle` 每 10 秒的句数绘制；历史版可用 `bounds`（秒边界）+ `labels` + `fall_from` + `note` 改成按人物段落统计，还原北宋样张里的「叙事密度（按皇帝段落句数）」。
 - **清单深度卡 `sites`**：每条展开 `detail`（是什么/好在哪/怎么用）+ `nums` 关键数字，全部来自字幕。
 
 ## 质量红线（必须遵守）

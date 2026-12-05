@@ -135,7 +135,7 @@ table.tbl td{padding:8px 10px;border-bottom:1px solid #f2efe7;vertical-align:top
 .emp.fall .badge .yr{border-color:rgba(255,255,255,.18);color:#f0b9b9}
 .emp.fall .body .tags span{background:#fff2f2;border-color:#f0d4d4;color:#9b2c2c}
 .evs{background:#fff;border:1px solid var(--line);border-radius:16px;padding:20px 22px}
-.ev-item{display:grid;grid-template-columns:84px 1fr;gap:14px;padding:12px 0;border-bottom:1px solid #f0ece2}
+.ev-item{display:grid;grid-template-columns:78px 1fr;gap:14px;padding:12px 0;border-bottom:1px solid #f0ece2}
 .ev-item:last-child{border:0}
 .ev-item .when{font-size:12px;color:var(--acc);font-weight:700;line-height:1.5}
 .ev-item .when a{display:block}
@@ -157,7 +157,8 @@ table.tbl td{padding:8px 10px;border-bottom:1px solid #f2efe7;vertical-align:top
 .site .row:before{content:attr(data-em);position:absolute;left:0}
 .site .nums{margin-top:10px}
 .site .nums span{display:inline-block;background:#f8f6f1;border:1px solid var(--line);border-radius:12px;padding:2px 10px;margin:0 6px 6px 0;font-size:11px;color:#7a6240}
-@media(max-width:760px){.kpis,.ins,.mm{grid-template-columns:1fr 1fr}.steps{grid-template-columns:1fr 1fr}.brow{grid-template-columns:74px 1fr 38px}.hero .era{width:96px;height:70px}.hero h1{font-size:19px}}
+body[data-layout="history"] .track{grid-template-columns:repeat(9,1fr)}
+@media(max-width:760px){.kpis,.ins,.mm{grid-template-columns:1fr 1fr}.steps{grid-template-columns:1fr 1fr}.brow{grid-template-columns:74px 1fr 38px}.hero .era{width:96px;height:70px}.hero h1{font-size:19px}.emp{grid-template-columns:84px 1fr}.track{grid-template-columns:repeat(5,1fr);row-gap:14px}}
 """
 
 
@@ -304,7 +305,7 @@ def gantt_html(cfg, url):
     return "".join(out)
 
 
-def succession_html(nodes, url):
+def succession_html(nodes, url, title="", note=""):
     """传承脉络图。nodes: [{name, sub, sec, fall}]"""
     if not nodes:
         return ""
@@ -318,7 +319,8 @@ def succession_html(nodes, url):
         row, col = divmod(i, cols)
         cc = col if row % 2 == 0 else cols - 1 - col
         pos.append((60 + cc * 210, 16 + row * 110))
-    out = ['<svg viewBox="0 0 %d %d" role="img" aria-label="传承脉络">' % (w, 16 + rows * 110 + 20)]
+    height = 16 + (rows - 1) * 110 + nh + 14
+    out = ['<svg viewBox="0 0 %d %d" role="img" aria-label="%s">' % (w, height, E(title or "传承脉络"))]
     out.append('<defs><marker id="sarr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">'
                '<path d="M2 1L8 5L2 9" fill="none" stroke="#b08d4f" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></marker></defs>')
     for i in range(n - 1):
@@ -343,45 +345,72 @@ def succession_html(nodes, url):
         out.append('<text class="st%s" x="%.1f" y="%d" text-anchor="middle">%s</text>' % (cls, x + nw / 2, y + 41, E(node.get("sub", ""))))
         out.append("</a>")
     out.append("</svg>")
-    return '<div class="succ">%s</div>' % "".join(out)
+    head = ('<h3 class="chart-h">%s</h3>' % E(title)) if title else ""
+    sub = ('<p class="chart-note">%s</p>' % E(note)) if note else ""
+    return '<div class="succ">%s%s%s</div>' % (head, sub, "".join(out))
 
 
-def density_html(segs, url, title="叙事密度"):
-    """按字幕分段句数画柱状密度图。segs: [{start,text}]"""
-    if not segs:
+def density_html(segs, url, cfg=None):
+    """按字幕分段句数画柱状密度图。segs: [{start,text}]
+    cfg.bounds 给自定义分段边界（秒），配合 labels/fall_from 可以还原历史叙事版密度图；
+    不给 bounds 时按每 10 秒分桶。
+    """
+    cfg = cfg or {}
+    bounds = cfg.get("bounds")
+    labels = cfg.get("labels") or []
+    fall_from = cfg.get("fall_from")
+    if bounds:
+        bs = [float(b) for b in bounds]
+        counts = []
+        for i in range(len(bs) - 1):
+            counts.append(sum(1 for s in segs if bs[i] <= float(s.get("start", 0)) < bs[i + 1]))
+    else:
+        buckets = {}
+        for s in segs:
+            b = int(float(s.get("start", 0)) // 10) * 10
+            buckets[b] = buckets.get(b, 0) + 1
+        ks = sorted(buckets)
+        counts = [buckets[k] for k in ks]
+        labels = ["%02d:%02d" % (k // 60, k % 60) for k in ks]
+    if not counts:
         return ""
-    buckets = {}
-    for s in segs:
-        b = int(float(s.get("start", 0)) // 10) * 10
-        buckets[b] = buckets.get(b, 0) + 1
-    if not buckets:
-        return ""
-    ks = sorted(buckets)
-    mx = max(buckets.values()) or 1
+    mx = max(counts) or 1
     w, h = 520, 170
-    bw = w / len(ks)
+    bw = w / len(counts)
+    custom = bool(bounds)
+    bar_w, xoff = (bw * 0.6, bw * 0.2) if custom else (bw * 0.7, bw * 0.15)
     bars, labs = [], []
-    for i, k in enumerate(ks):
-        bh = buckets[k] / mx * (h - 42)
-        x = i * bw + bw * 0.15
-        bars.append('<rect x="%.1f" y="%.1f" width="%.1f" height="%.1f" rx="3" fill="#b08d4f" opacity=".85"/>'
-                    % (x, h - 30 - bh, bw * 0.7, bh))
-        labs.append('<text x="%.1f" y="%d" font-size="10" fill="#7d7568" text-anchor="middle">%02d:%02d</text>'
-                    % (i * bw + bw / 2, h - 9, k // 60, k % 60))
+    for i, c in enumerate(counts):
+        bh = c / mx * (h - 42)
+        x = i * bw + xoff
+        col = "#9b2c2c" if (fall_from is not None and i >= int(fall_from)) else "#b08d4f"
+        bars.append('<rect x="%.1f" y="%.1f" width="%.1f" height="%.1f" rx="3" fill="%s" opacity=".85"/>'
+                    % (x, h - 30 - bh, bar_w, bh, col))
+        lab = labels[i] if i < len(labels) else "%02d" % i
+        labs.append('<text x="%.1f" y="%d" font-size="10" fill="#7d7568" text-anchor="middle">%s</text>'
+                    % (i * bw + bw / 2, h - 9, E(lab)))
+        labs.append('<text x="%.1f" y="%.1f" font-size="10" fill="#9c9282" text-anchor="middle">%d</text>'
+                    % (i * bw + bw / 2, h - 34 - bh, c))
+    title = cfg.get("title", "叙事密度")
+    note = cfg.get("note", "每 10 秒区间的字幕句数，反映内容密度")
     return ('<div class="panel"><h3>📊 %s</h3><svg class="curve" viewBox="0 0 %d %d" preserveAspectRatio="none">%s%s</svg>'
-            '<div class="note">每 10 秒区间的字幕句数，反映内容密度</div></div>') % (E(title), w, h, "".join(bars), "".join(labs))
+            '<div class="note">%s</div></div>') % (E(title), w, h, "".join(bars), "".join(labs), E(note))
 
 
 def rail_html(items, url, cap="点击年份跳到视频对应时刻"):
     """时间轨道：items [{year, name, sec, event}]"""
     if not items:
         return ""
-    cells = "".join(
-        '<div class="yr"><a href="%s?t=%d" target="_blank" rel="noopener">'
-        '<span class="nm">%s</span><span class="tm">%s</span>'
-        '<span class="ln">%s</span></a></div>'
-        % (E(url), int(x.get("sec", 0)), E(x.get("name", "")),
-           E(x.get("year", "")), E(x.get("event", ""))) for x in items)
+    cells = []
+    for x in items:
+        sec = x.get("sec")
+        tm = _fmt(sec) if sec is not None else x.get("year", "")
+        cells.append(
+            '<div class="yr"><a href="%s?t=%d" target="_blank" rel="noopener">'
+            '<span class="nm">%s</span><span class="tm">%s</span>'
+            '<span class="ln">%s</span></a></div>'
+            % (E(url), int(sec or 0), E(x.get("name", "")), E(tm), E(x.get("event", ""))))
+    cells = "".join(cells)
     return ('<div class="rail"><div class="cap">%s</div><div class="track">%s</div></div>'
             % (E(cap), cells))
 
@@ -427,7 +456,8 @@ def render_block(blk, d):
     url = d.get("url", "")
     t = blk.get("type", "")
     if t == "text":
-        return '<div class="summary">%s</div>' % E(blk.get("text", ""))
+        txt = blk.get("text", "")
+        return '<div class="summary">%s</div>' % (txt if blk.get("html") else E(txt))
     if t == "kpi":
         return kpi_html(blk.get("items"))
     if t == "quotes":
@@ -455,9 +485,13 @@ def render_block(blk, d):
         return ('<div class="panel"><h3>%s</h3>%s<div class="note">%s</div></div>'
                 % (E(blk.get("title", "📊 在位时间轴")), gantt_html(blk, url), E(note)))
     if t == "succession":
-        return succession_html(blk.get("nodes"), url)
+        return succession_html(blk.get("nodes"), url, blk.get("title", ""), blk.get("note", ""))
     if t == "density":
-        return density_html(d.get("subtitle") or [], url, blk.get("title", "叙事密度"))
+        return density_html(d.get("subtitle") or [], url, blk)
+    if t == "grid":
+        cls = blk.get("class", "ins")
+        return '<div class="%s">%s</div>' % (
+            E(cls), "".join(render_block(x, d) for x in (blk.get("blocks") or [])))
     if t == "fold":
         return fold_html(d.get("subtitle") or [], url, blk.get("label", "展开完整逐句时间轴"))
     if t == "steps":
@@ -501,11 +535,16 @@ def build(d):
     cover_html = '<img src="%s" referrerpolicy="no-referrer" alt="封面" style="width:132px;border-radius:8px">' % E(cover) if cover else ''
     era = ('<div class="era"><b>%s</b><span>%s</span></div>' % (E(d.get("badge", "视频")), E(d.get("badge_sub", ""))))
     meta = "".join('<span>%s</span>' % E(x) for x in (post_meta.get("meta") or []))
+    hero_sub = d.get("hero_sub")
+    if hero_sub is None and isinstance(d.get("subtitle"), str):
+        hero_sub = d.get("subtitle")
+    title = E(d.get("title", "视频速读"))
+    page_title = E(d["page_title"]) if d.get("page_title") else title + " · 视频速读"
     p.append('<div class="hero" data-mark="%s"><div class="hero-in">%s%s<div><h1>%s</h1>'
              '<div class="sub">%s</div><div class="meta">%s</div>'
              '<a class="watch" href="%s" target="_blank" rel="noopener">▶ 观看原视频</a>'
              '</div></div></div>'
-             % (mark, era, cover_html, E(d.get("title", "")), E(d.get("subtitle", "")), meta, E(url)))
+             % (mark, era, cover_html, title, E(hero_sub or ""), meta, E(url)))
 
     sections = d.get("sections") or []
     nav = "".join('<a href="#s%d">%s</a>' % (i + 1, E(s.get("nav", s.get("title", "章节"))))
@@ -513,6 +552,8 @@ def build(d):
     note = d.get("source_note", "数据源：DataXAPI / B站 · 真实字幕")
     p.append('<div class="nav"><div class="nav-in">%s<span class="src">%s</span></div></div>' % (nav, E(note)))
     p.append("<main>")
+    for blk in (d.get("header_blocks") or []):
+        p.append(render_block(blk, d))
 
     for i, s in enumerate(sections):
         p.append('<section class="sec" id="s%d"><div class="sec-h"><span class="no">%02d</span>'
@@ -523,12 +564,13 @@ def build(d):
             p.append(render_block(blk, d))
         p.append("</section>")
 
-    p.append('<div class="ft">%s</div></main>' % E(d.get("footer", "视频速读报告 · 时间戳均可点击跳回原视频")))
+    footer = d.get("footer_html") or E(d.get("footer", "视频速读报告 · 时间戳均可点击跳回原视频"))
+    p.append('<div class="ft">%s</div></main>' % footer)
     return ('<!DOCTYPE html><html lang="zh-CN"><head><meta charset="UTF-8">'
             '<meta name="viewport" content="width=device-width,initial-scale=1">'
             '<meta name="referrer" content="no-referrer">'
-            '<title>%s · 视频速读</title><style>%s</style></head><body>%s</body></html>'
-            % (E(d.get("title", "视频速读")), BASE_CSS, "".join(p)))
+            '<title>%s</title><style>%s</style></head><body data-layout="%s">%s</body></html>'
+            % (page_title, BASE_CSS, E(d.get("layout", "general")), "".join(p)))
 
 
 def main():
