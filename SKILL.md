@@ -79,6 +79,9 @@ python scripts/render_report.py result.json -o report.html
 
 ## 数据图表怎么用（真实数据，不编造）
 
+- **时间轨道 `rail`**：`items:[{year,name,sec,event}]` 把年份/人物排成一条可点击的时间线，用于历史叙事的开篇。
+- **人物本纪卡 `emperors`**：`items:[{name,title,years,sec,desc,tags,fall}]` 按序编号，`fall:true` 标红末代；`desc` 与 `tags` 必须来自字幕。
+- **关键事件 `events`**：`items:[{sec,title,desc}]` 按时间顺序列出，点击跳视频。注意与 `gantt` 内部打点字段 `events:[{owner,year,label,sec}]` 结构不同。
 - **在位甘特图 `gantt`**：横轴公元年份，`rows` 给每人的起止年与 `sec`，`events` 按 `owner`（行索引）+ `year` 打点，点标记跳视频对应秒数。
 - **传承图 `succession`**：`nodes` 按顺序列出，`fall:true` 标红末代。
 - **条形图 `bars`**：`items[].value` 必须来自字幕统计（如段落字数），`sec` 给跳转点。

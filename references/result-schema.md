@@ -31,6 +31,9 @@
 | `structure` | 结构大纲表 | `items:[{t,title,summary}]` |
 | `ideas` | 核心观点 | `items:[{t,title,evidence,interpretation}]` |
 | `timeline` | 时间线表 | `items:[{when,event}]` |
+| `rail` | 时间轨道（年份/人物排成一条线） | `cap`, `items:[{year,name,sec,event}]` |
+| `emperors` | 人物本纪卡（按序编号，末代标红） | `items:[{name,title,years,sec,desc,tags:[],fall}]` |
+| `events` | 关键事件表 | `items:[{sec,title,desc}]` |
 | `quotes` | 金句 | `title`, `items:[{text,t}]` |
 | `mindmap` | 内容地图 | `items:[{title,items:[]}]` |
 | `bars` | 条形图 | `title,unit,cap,note,items:[{name,value,sec,fall}]` |
@@ -49,7 +52,7 @@
 
 ## 版式怎么选
 
-- **history（历史叙事型）**：视频按时间顺序讲多个人物/朝代/阶段。用 `gantt` + `succession` + `events` + `density`。
+- **history（历史叙事型）**：视频按时间顺序讲多个人物/朝代/阶段。推荐 7 节：`text`+`kpi` 概览 → `rail` 时间轨道 → `emperors` 本纪卡 → `events` 关键事件 → `gantt`+`bars`+`succession` 数据图表 → `density`+`quotes` 脉络 → `fold` 全字幕。完整骨架见 `examples/demo_history.json`。注意 `gantt` 内的事件打点字段叫 `events`，与本节的 `events` 块同名但结构不同（前者 `{owner,year,label,sec}`，后者 `{sec,title,desc}`）。
 - **list（清单分享型）**：视频推荐多个并列条目且给出用法。用 `steps` + `sites` 深度卡，每条展开「是什么/好在哪/怎么用」。
 - **general（通用型）**：演讲、教程、访谈等。用 `text` + `structure` + `ideas` + `timeline` + `quotes` + `mindmap`。
 
