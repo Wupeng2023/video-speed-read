@@ -1,0 +1,140 @@
+---
+name: video-speed-read
+agent_created: true
+description: 给一个视频链接（B站 / 抖音 / 小红书），提取字幕和元数据，生成带视频名片、可点击时间戳、数据图表（在位甘特图/传承图/条形图/密度曲线）、30 秒速读的单文件 HTML 速读报告。支持历史叙事型、清单分享型、通用型三种版式。当用户要求"速读这个视频""拆解这个视频""视频讲了什么""视频笔记""这个视频的要点"时使用。只做有字幕的视频，无字幕直接报错退出，不做本地视频上传、音轨下载或语音识别。
+metadata:
+  author: WorkBuddy
+  version: 0.2.0
+  icon: icon.png
+---
+
+# Video Speed Read（视频速读）
+
+把视频拆成零基础读者能快速读懂的结构化报告：视频名片 + 可点击时间戳 + 真实数据图表 + 分节叙事。三平台统一流程，三种版式按内容选。
+
+## 平台与字幕来源
+
+| 平台 | 取字幕方式 | 成本 | 配置 |
+|---|---|---|---|
+| **B站** | 官方 API，脚本 `video_extract.py` | 免费 | 需 `BILI_SESSDATA`（字幕接口必须登录） |
+| **抖音** | DataXAPI，脚本 `dataxapi_extract.py` | 约 $0.002 起 + AI 识别 $0.0038/分钟 | 需 `DATAXAPI_API_KEY` |
+| **小红书** | DataXAPI，`--platform xiaohongshu` | 约 $0.02/次 | 同上 |
+
+- **只做有字幕的**：拿不到字幕直接报错退出，不做音轨下载、不做本地上传、不做语音识别。
+- DataXAPI 的返回里 `subtitle_source=speech_recognition` 表示 AI 转写（不是平台字幕）。默认接受，但报告里必须标明；要严守"只做平台字幕"可用 `--only-platform-subtitle`（会让多数口播视频被跳过）。
+- 详细接入与计费见 `references/dataxapi.md`。
+
+## 前置配置（一次性）
+
+```bash
+# B站：浏览器登录 bilibili.com → F12 → Application → Cookies → 复制 SESSDATA
+export BILI_SESSDATA="你的SESSDATA"
+
+# DataXAPI（抖音/小红书）：注册 https://dataxapi.com 后建 Key
+export DATAXAPI_API_KEY="dx_你的Key"
+```
+
+Key 和 Cookie 只走环境变量，**绝不写进代码、报告或提交到仓库**。
+
+## 工作流程
+
+### 1. 取素材（按平台选脚本）
+
+```bash
+# B站
+python scripts/video_extract.py "https://www.bilibili.com/video/BVxxx" --shots > pack.json
+
+# 抖音（直接粘完整分享口令）
+python scripts/dataxapi_extract.py "完整分享口令或链接" > pack.json
+
+# 小红书
+python scripts/dataxapi_extract.py "链接" --platform xiaohongshu > pack.json
+```
+
+输出统一素材包：字幕逐句带 `start/end`、标题、作者、链接、时长、封面 URL（B站有，抖音 transcript 可能为空）、指标。**无字幕会报错退出，此时如实告知用户，不要硬做报告。**
+
+### 2. 选版式、组装 result.json
+
+读 `pack.json`，按 `templates/result.json` 与 `references/result-schema.md` 组装。版式选择：
+
+| 版式 | 适用 | 典型内容块 |
+|---|---|---|
+| `history` | 按时间讲多个人物/朝代/阶段 | 在位甘特图 `gantt` + 传承图 `succession` + 事件标记 + 密度曲线 `density` |
+| `list` | 推荐多个并列条目并给出用法 | 工作流 `steps` + 深度卡 `sites`（是什么/好在哪/怎么用） |
+| `general` | 演讲、教程、访谈 | `structure` + `ideas` + `timeline` + `quotes` + `mindmap` |
+
+完整样例：`examples/demo_history.json`、`demo_list.json`、`demo_general.json`。
+
+### 3. 渲染
+
+```bash
+python scripts/render_report.py result.json -o report.html
+```
+
+数据驱动单文件 HTML，纯 CSS/SVG 图表无外部库；时间戳自动变 `?t=秒数` 跳转链接；图片外链带 `no-referrer` 策略。
+
+### 4. 交付
+
+用 present_files 打开 HTML，同时给 30 秒速读版和一句话结论。说明字幕类型：平台字幕 / AI 转写（AI 转写提醒专名可能有误）。
+
+## 数据图表怎么用（真实数据，不编造）
+
+- **在位甘特图 `gantt`**：横轴公元年份，`rows` 给每人的起止年与 `sec`，`events` 按 `owner`（行索引）+ `year` 打点，点标记跳视频对应秒数。
+- **传承图 `succession`**：`nodes` 按顺序列出，`fall:true` 标红末代。
+- **条形图 `bars`**：`items[].value` 必须来自字幕统计（如段落字数），`sec` 给跳转点。
+- **密度曲线 `density`**：自动按顶层 `subtitle` 每 10 秒的句数绘制。
+- **清单深度卡 `sites`**：每条展开 `detail`（是什么/好在哪/怎么用）+ `nums` 关键数字，全部来自字幕。
+
+## 质量红线（必须遵守）
+
+- **不臆造**：人物、数字、引文、时间点都要能在字幕里找到；找不到留空或写"字幕未提及"。
+- **时间点必须真实**：`t`/`when`/`sec`/`start` 必须来自字幕 `start` 秒数，不能推算；渲染器会变成跳转链接，编造会跳错。
+- **图表数据真实**：年份、字数、事件必须由字幕内容统计或字幕明确说出的年份得出。
+- **URL 照抄**：封面、原视频链接只能来自素材包，拿不到留空，不拼接不猜测。
+- **区分字幕类型**：AI 转写（`subtitle_kind: ai`）专名/数字错误率高，报告标注并尽量按标题简介校正。
+- **口语转书面**：提炼时不要改变原意；`quotes` 必须是字幕原句。
+- **面向零基础**：专有名词首次出现时半句解释；剧透内容标注【剧透】。
+- **字幕不入正文**：完整字幕放 `fold` 折叠区，默认收起，不在报告主体大段展示。
+
+## 图片从哪来
+
+| 图片 | B站 | 抖音/小红书（DataXAPI transcript） |
+|---|---|---|
+| 封面 | `view` 接口 `data.pic`，免费 | 通常不返回，留空或另接 media 接口 |
+| 作者头像 | `data.owner.face`，免费 | 通常不返回 |
+| 关键帧 | `videoshot` 雪碧图 + 时间索引（`--shots`） | 无 |
+| 视频内 PPT/图表 | 字幕里没有 | 同左 |
+
+图片全是外链，不下载不存储；渲染器有全局 `no-referrer` 策略规避防盗链。
+
+## 文件说明
+
+- `scripts/video_extract.py`：B站链接 → 素材包（纯标准库）
+- `scripts/dataxapi_extract.py`：抖音/小红书链接 → 素材包（走 DataXAPI）
+- `scripts/render_report.py`：result.json → 单文件 HTML（数据驱动，三种版式 + 图表）
+- `templates/result.json`：报告 schema 骨架
+- `references/result-schema.md`：字段说明与版式选择
+- `references/dataxapi.md`：DataXAPI 接入、计费、踩坑
+- `references/style.md`：写作口吻与避坑
+- `examples/`：三种版式的完整可运行样例
+
+依赖：Python 3.9+，仅标准库；无需安装第三方包。
+
+## 快速开始
+
+```bash
+export BILI_SESSDATA="你的SESSDATA"
+export DATAXAPI_API_KEY="dx_你的Key"
+
+python scripts/video_extract.py "B站链接" --shots > pack.json
+# 或 python scripts/dataxapi_extract.py "抖音分享口令" > pack.json
+# 读 pack.json，按 templates/result.json 产出 result.json（选版式）
+python scripts/render_report.py result.json -o report.html
+```
+
+离线自测（无网络、无 Cookie）：
+```bash
+python scripts/render_report.py examples/demo_history.json -o /tmp/h.html
+python scripts/render_report.py examples/demo_list.json -o /tmp/l.html
+python scripts/render_report.py examples/demo_general.json -o /tmp/g.html
+```

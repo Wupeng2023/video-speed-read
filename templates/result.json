@@ -1,0 +1,42 @@
+{
+  "_comment": "result.json schema — 宿主 Agent 读完素材包后按此结构产出。详细字段说明见 references/result-schema.md；完整样例见 examples/。",
+  "layout": "general",
+  "title": "视频标题（照抄素材包）",
+  "subtitle": "一句话副标题（ mercury 概括，不编造）",
+  "mark": "视",
+  "badge": "速读",
+  "badge_sub": "VIDEO",
+  "url": "原视频链接（照抄素材包，不生成）",
+  "source_note": "数据源：B站平台字幕 / DataXAPI · AI 转写字幕",
+  "footer": "版式名 ｜ 字幕来源说明 ｜ 真实数据",
+  "card": {
+    "cover_url": "封面外链（照抄素材包，没有就留空）",
+    "meta": ["📱 平台", "👤 作者", "⏱️ 时长", "👍 点赞"]
+  },
+  "sections": [
+    {
+      "nav": "导航短名",
+      "title": "章节标题",
+      "sub": "可选的右侧说明",
+      "blocks": [
+        {"type": "text", "text": "概览文字，基于字幕提炼"},
+        {"type": "kpi", "items": [{"n": "数值", "l": "标签"}]},
+        {"type": "structure", "items": [{"t": "00:00", "title": "小节", "summary": "内容"}]},
+        {"type": "ideas", "items": [{"t": "00:00", "title": "观点", "evidence": "字幕原句", "interpretation": "解读"}]},
+        {"type": "timeline", "items": [{"when": "00:00", "event": "事件"}]},
+        {"type": "quotes", "title": "关键原话", "items": [{"text": "字幕原句", "t": "00:00"}]},
+        {"type": "mindmap", "items": [{"title": "分支", "items": ["条目"]}]},
+        {"type": "bars", "title": "标题", "unit": " 字", "cap": "说明", "note": "脚注", "items": [{"name": "条目", "value": 100, "sec": 12, "fall": false}]},
+        {"type": "gantt", "title": "标题", "ymin": 960, "ymax": 1127, "ticks": [960, 1000, 1127], "note": "说明", "rows": [{"name": "条目", "y0": 960, "y1": 976, "years": 16, "sec": 12, "fall": false}], "events": [{"owner": 0, "year": 960, "label": "事件", "sec": 12}]},
+        {"type": "succession", "nodes": [{"name": "节点", "sub": "副标题", "sec": 12, "fall": false}]},
+        {"type": "density", "title": "叙事密度"},
+        {"type": "steps", "items": [{"name": "① 步骤", "sub": "涉及对象", "hint": "说明"}]},
+        {"type": "sites", "items": [{"name": "名称", "em": "🎨", "role": "定位", "color": "#e11d48", "detail": {"是什么": "…", "好在哪": "…", "怎么用": "…"}, "nums": ["数字"]}]},
+        {"type": "fold"}
+      ]
+    }
+  ],
+  "subtitle": [
+    {"start": 0.0, "end": 3.5, "text": "字幕原句（照抄素材包，用于折叠区与密度图）"}
+  ]
+}

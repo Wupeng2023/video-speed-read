@@ -1,0 +1,31 @@
+# 环境变量 / 密钥（绝不提交）
+.env
+.env.*
+*.key
+*_key.txt
+secrets.*
+
+# 本机 MCP 配置（可能含 API Key）
+mcp.json
+.workbuddy/mcp.json
+
+# Cookie 相关
+*cookies*.txt
+*cookie*.json
+
+# Python 缓存
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+
+# 生成的报告与素材包（只忽略根目录的生成物，不碰 templates/ 和 examples/）
+/report.html
+/pack.json
+/result.json
+*.log
+
+# 系统文件
+.DS_Store
+Thumbs.db
+desktop.ini

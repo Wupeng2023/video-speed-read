@@ -1,0 +1,90 @@
+{
+  "layout": "general",
+  "title": "示例：一场关于 AI 产品的分享",
+  "subtitle": "通用型版式 · 适合演讲 / 教程 / 访谈",
+  "mark": "AI",
+  "badge": "速读",
+  "badge_sub": "GENERAL",
+  "url": "https://www.bilibili.com/video/BV1xx411c7mD",
+  "source_note": "数据源：B站平台字幕 · AI 字幕（专名可能有误）",
+  "card": {
+    "cover_url": "",
+    "meta": ["📺 B站", "👤 示例UP主", "⏱️ 18:24", "🎬 演讲"]
+  },
+  "sections": [
+    {
+      "nav": "速读",
+      "title": "30 秒速读",
+      "blocks": [
+        {"type": "text", "text": "这是一份通用型报告示例。通用型适合没有明显历史脉络或清单结构的视频：按概览、结构、观点、时间线、金句、思维导图的顺序组织。所有时间点来自真实字幕的 start 秒数，可点击跳回原视频。"},
+        {"type": "kpi", "items": [
+          {"n": "18:24", "l": "时长"},
+          {"n": "6", "l": "章节"},
+          {"n": "3", "l": "核心观点"},
+          {"n": "AI", "l": "字幕类型"}
+        ]}
+      ]
+    },
+    {
+      "nav": "结构",
+      "title": "结构大纲",
+      "blocks": [
+        {"type": "structure", "items": [
+          {"t": "00:00", "title": "开场", "summary": "交代背景与演讲动机"},
+          {"t": "03:21", "title": "核心论点", "summary": "提出主要观点"},
+          {"t": "08:10", "title": "案例", "summary": "用三个案例佐证"},
+          {"t": "14:05", "title": "总结", "summary": "给出行动建议"}
+        ]}
+      ]
+    },
+    {
+      "nav": "观点",
+      "title": "核心观点",
+      "blocks": [
+        {"type": "ideas", "items": [
+          {"t": "03:21", "title": "观点一：先明确问题", "evidence": "字幕原句示例（必须来自真实字幕）", "interpretation": "解释为什么这个观点重要"},
+          {"t": "08:10", "title": "观点二：小步验证", "evidence": "字幕原句示例", "interpretation": "给出面向零基础的理解"},
+          {"t": "14:05", "title": "观点三：持续迭代", "evidence": "字幕原句示例", "interpretation": "落到可执行的建议"}
+        ]}
+      ]
+    },
+    {
+      "nav": "时间线",
+      "title": "关键时间线",
+      "blocks": [
+        {"type": "timeline", "items": [
+          {"when": "00:00", "event": "演讲开始"},
+          {"when": "03:21", "event": "核心观点出现"},
+          {"when": "08:10", "event": "第一个案例"},
+          {"when": "14:05", "event": "行动建议"}
+        ]}
+      ]
+    },
+    {
+      "nav": "金句",
+      "title": "金句与内容地图",
+      "blocks": [
+        {"type": "quotes", "items": [
+          {"text": "示例金句，必须是字幕原句。", "t": "03:21"},
+          {"text": "第二句示例金句。", "t": "14:05"}
+        ]},
+        {"type": "mindmap", "items": [
+          {"title": "核心结论", "items": ["结论一", "结论二"]},
+          {"title": "关键概念", "items": ["概念一", "概念二"]},
+          {"title": "适合谁", "items": ["读者 A", "读者 B"]}
+        ]}
+      ]
+    },
+    {
+      "nav": "全部节点",
+      "title": "全部字幕节点",
+      "sub": "默认收起",
+      "blocks": [{"type": "fold"}]
+    }
+  ],
+  "subtitle": [
+    {"start": 0, "end": 5, "text": "示例字幕第一句。"},
+    {"start": 201, "end": 206, "text": "示例字幕：这是核心观点。"},
+    {"start": 485, "end": 491, "text": "示例字幕：这是第一个案例。"}
+  ]
+}
