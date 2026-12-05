@@ -4,7 +4,7 @@ agent_created: true
 description: 给一个视频链接（B站 / 抖音 / 小红书），提取字幕和元数据，生成带视频名片、可点击时间戳、数据图表（在位甘特图/传承图/条形图/密度曲线）、30 秒速读的单文件 HTML 速读报告。支持历史叙事型、清单分享型、通用型三种版式。当用户要求"速读这个视频""拆解这个视频""视频讲了什么""视频笔记""这个视频的要点"时使用。只做有字幕的视频，无字幕直接报错退出，不做本地视频上传、音轨下载或语音识别。
 metadata:
   author: WorkBuddy
-  version: 0.2.1
+  version: 0.2.2
   icon: icon.png
 ---
 
@@ -38,24 +38,48 @@ Key 和 Cookie 只走环境变量，**绝不写进代码、报告或提交到仓
 
 ## 工作流程
 
-### 1. 取素材（按平台选脚本）
+### 1. 固定目录 + 取素材
+
+每个视频一个独立目录，命名 `output/<平台>-<视频ID>-<YYYYMMDD>/`。视频 ID 取素材包的 `post_id`（抖音/小红书）或 `bvid`（B站），取不到写 `unknown`。**所有中间产物和成品都放这个目录，不要散落到 output/ 根目录，也不要覆盖已有目录。**
 
 ```bash
-# B站
-python scripts/video_extract.py "https://www.bilibili.com/video/BVxxx" --shots > pack.json
+# 先落临时文件，读出平台/ID 后规整到固定目录
+mkdir -p output
+python scripts/dataxapi_extract.py "完整分享口令或链接" > output/_pack.tmp.json
+read PLATFORM VIDEO_ID <<< $(python -c "import json;d=json.load(open('output/_pack.tmp.json',encoding='utf-8'));print(d.get('platform') or 'bilibili', d.get('post_id') or d.get('bvid') or 'unknown')")
+OUT="output/${PLATFORM}-${VIDEO_ID}-$(date +%Y%m%d)"
+mkdir -p "$OUT" && mv output/_pack.tmp.json "$OUT/pack.json"
+```
 
-# 抖音（直接粘完整分享口令）
-python scripts/dataxapi_extract.py "完整分享口令或链接" > pack.json
+B站把取素材命令换成 `python scripts/video_extract.py "链接" --shots > output/_pack.tmp.json`，其余相同；小红书加 `--platform xiaohongshu`。抖音/小红书走 DataXAPI 会扣费。
 
-# 小红书
-python scripts/dataxapi_extract.py "链接" --platform xiaohongshu > pack.json
+目录内固定三件套：
+
+```
+output/<平台>-<视频ID>-<日期>/
+  pack.json      # 原始素材，重做报告的唯一依据
+  result.json    # 组装好的报告数据
+  report.html    # 成品
 ```
 
 输出统一素材包：字幕逐句带 `start/end`、标题、作者、链接、时长、封面 URL（B站有，抖音 transcript 可能为空）、指标。**无字幕会报错退出，此时如实告知用户，不要硬做报告。**
 
-### 2. 选版式、组装 result.json
+### 2. 重复分析先查目录（不要重复扣费）
 
-读 `pack.json`，按 `templates/result.json` 与 `references/result-schema.md` 组装。字幕数组只能放 `subtitle`；首屏一句话副标题放 `hero_sub`；章节前的 KPI 放 `header_blocks`。版式选择：
+**动手前先在 `output/` 下找这个视频已有的目录**（按平台 + 标题，或用上次对话里记下的路径），**不要先跑第 1 步**——第 1 步会调 DataXAPI 扣费，而目录名要取完素材才知道 ID，没法提前算出来。
+
+找到目录后：
+
+- 有 `result.json` → 直接跳到第 4 步渲染，**不要再调用 DataXAPI**；
+- 只有 `pack.json` → 读它重新组装 `result.json`，同样零调用；
+- 只有 `report.html` → 尽量从上面两种重做；
+- 找不到目录 → 回到第 1 步取素材。
+
+**只有用户明确要求"重新抓取最新字幕 / 换平台字幕语言"时才重跑 DataXAPI。** 不要因为换个版式、改个标题就重跑。
+
+### 3. 选版式、组装 result.json
+
+读 `$OUT/pack.json`，按 `templates/result.json` 与 `references/result-schema.md` 组装，写到 `$OUT/result.json`。字幕数组只能放 `subtitle`；首屏一句话副标题放 `hero_sub`；章节前的 KPI 放 `header_blocks`。版式选择：
 
 | 版式 | 适用 | 典型内容块 |
 |---|---|---|
@@ -65,17 +89,17 @@ python scripts/dataxapi_extract.py "链接" --platform xiaohongshu > pack.json
 
 完整样例：`examples/demo_history.json`、`demo_list.json`、`demo_general.json`。
 
-### 3. 渲染
+### 4. 渲染
 
 ```bash
-python scripts/render_report.py result.json -o report.html
+python scripts/render_report.py "$OUT/result.json" -o "$OUT/report.html"
 ```
 
 数据驱动单文件 HTML，纯 CSS/SVG 图表无外部库；时间戳自动变 `?t=秒数` 跳转链接；图片外链带 `no-referrer` 策略。
 
-### 4. 交付
+### 5. 交付
 
-用 present_files 打开 HTML，同时给 30 秒速读版和一句话结论。说明字幕类型：平台字幕 / AI 转写（AI 转写提醒专名可能有误）。
+用 present_files 打开 `$OUT/report.html`，同时给 30 秒速读版和一句话结论。说明字幕类型：平台字幕 / AI 转写（AI 转写提醒专名可能有误）。
 
 ## 数据图表怎么用（真实数据，不编造）
 
@@ -129,10 +153,15 @@ python scripts/render_report.py result.json -o report.html
 export BILI_SESSDATA="你的SESSDATA"
 export DATAXAPI_API_KEY="dx_你的Key"
 
-python scripts/video_extract.py "B站链接" --shots > pack.json
-# 或 python scripts/dataxapi_extract.py "抖音分享口令" > pack.json
-# 读 pack.json，按 templates/result.json 产出 result.json（选版式）
-python scripts/render_report.py result.json -o report.html
+# 每个视频固定一个目录（ID 取素材包 post_id / bvid）
+python scripts/dataxapi_extract.py "抖音分享口令" > output/_pack.tmp.json
+read PLATFORM VIDEO_ID <<< $(python -c "import json;d=json.load(open('output/_pack.tmp.json',encoding='utf-8'));print(d.get('platform') or 'bilibili', d.get('post_id') or d.get('bvid') or 'unknown')")
+OUT="output/${PLATFORM}-${VIDEO_ID}-$(date +%Y%m%d)"
+mkdir -p "$OUT" && mv output/_pack.tmp.json "$OUT/pack.json"
+
+# 重复分析：先在 output/ 找到该视频已有目录，若其中有 result.json，跳过上面取素材，直接渲染
+# 读 $OUT/pack.json，按 templates/result.json 产出 $OUT/result.json（选版式）
+python scripts/render_report.py "$OUT/result.json" -o "$OUT/report.html"
 ```
 
 离线自测（无网络、无 Cookie）：
